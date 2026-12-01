@@ -1,0 +1,25 @@
+# ERP Safe Batch Update (sample)
+
+A small, self-contained example of a pattern I use in production: updating a field across many records in an ERP through its **UI-automation surface** (not a safe bulk write API, because the vendor doesn't expose one for this operation) — with a dry-run mode, a cryptographic audit trail of every change, and defenses against the grid changing underneath you mid-run.
+
+This repo is a clean-room, language-agnostic recreation of the pattern behind a Windows/PowerShell tool I built and run against SAP Business One's UI and DI APIs. No company, customer, employee or real ERP schema data of any kind — the "grid" here is a fictional in-memory catalog, and the automation target is a mock, not a live SAP client.
+
+## What it does
+
+A `BatchUpdater` finds records matching a condition, then updates one field on each, in batches — but only after re-confirming, right before each write, that the record hasn't changed since it was selected:
+
+1. **`audit.py`** — SHA-256 digest of a record's relevant fields, before and after, so every run has a tamper-evident before/after trail, not just a log line.
+2. **`mock_erp_ui.py`** — stands in for a real UI-automation surface: a grid addressed by row index, where another user can resort or filter it mid-run, so a row index you read a moment ago may now point at the wrong record (or none).
+3. **`batch_updater.py`** — orchestrates the update: finds targets, re-validates the row map every batch, and skips (never overwrites) a row whose protected fields no longer match what was true when it was selected.
+4. **`demo.py`** — runs a dry run, then an apply where an external edit lands in the gap between "find targets" and "write," and shows the audit trail and the one row that got correctly skipped.
+
+## Run it
+
+```
+python -m pytest tests/
+python demo.py
+```
+
+## What this is not
+
+This is not the production code, and it does not connect to any real system. It contains no real business logic specific to any employer, no customer or company data, and no credentials. It exists to show the safety pattern — audit trail, dry run, race-condition defense — for anyone evaluating how I think about automation that writes to a live production system with no human watching each step.
