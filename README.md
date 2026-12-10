@@ -47,4 +47,4 @@ This is not the production code, and it does not connect to any real system. It 
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+All rights reserved — see [LICENSE](LICENSE). This is a public portfolio demo; viewing is welcome, but reuse requires permission.
