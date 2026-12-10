@@ -1,5 +1,9 @@
 # ERP Safe Batch Update (sample)
 
+A safety-first pattern for batch-updating records in an ERP through UI automation, with dry-run, audit trail, and race-condition defense.
+
+## Overview
+
 A small, self-contained example of a pattern I use in production: updating a field across many records in an ERP through its **UI-automation surface** (not a safe bulk write API, because the vendor doesn't expose one for this operation) — with a dry-run mode, a cryptographic audit trail of every change, and defenses against the grid changing underneath you mid-run.
 
 This repo is a clean-room, language-agnostic recreation of the pattern behind a Windows/PowerShell tool I built and run against SAP Business One's UI and DI APIs. No company, customer, employee or real ERP schema data of any kind — the "grid" here is a fictional in-memory catalog, and the automation target is a mock, not a live SAP client.
@@ -17,13 +21,17 @@ A `BatchUpdater` finds records matching a condition, then updates one field on e
 3. **`batch_updater.py`** — orchestrates the update: finds targets, re-validates the row map every batch, and skips (never overwrites) a row whose protected fields no longer match what was true when it was selected.
 4. **`demo.py`** — runs a dry run, then an apply where an external edit lands in the gap between "find targets" and "write," and shows the audit trail and the one row that got correctly skipped.
 
-## What is production-grade here
+## Key features (what's production-grade here)
 
 - Tamper-evident before/after audit trail: SHA-256 per record, compared after every run (`audit.py`)
 - Dry-run mode that reports the candidates without writing anything (`batch_updater.py`)
 - Row identity re-validated every batch by business key, so a resorted grid never causes a write to the wrong row
 - Protected-field check: a row that changed underneath the run is skipped and counted, never overwritten
 - Tests cover the race condition directly, not only the happy path (`tests/test_batch_updater.py`)
+
+## Tech stack
+
+Python 3, standard library only (no external runtime dependencies). `pytest` for tests. Mock UI-automation target in place of the real Windows/SAP Business One UI surface used in production.
 
 ## Run it
 
