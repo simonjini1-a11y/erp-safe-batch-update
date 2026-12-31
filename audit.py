@@ -15,8 +15,25 @@ def digest_record(record: dict, fields: list) -> str:
 
 
 def snapshot(records: list, fields: list, key_field: str = "key") -> dict:
-    """Maps each record's business key -> digest, for later comparison."""
-    return {r[key_field]: digest_record(r, fields) for r in records}
+    """Maps each record's business key -> digest, for later comparison.
+
+    Raises if two records share the same business key. A dict keyed by
+    business key can only hold one digest per key, so a duplicate would
+    silently collapse onto whichever record is seen last -- the dropped
+    record's before/after state would never show up as a delta even if a
+    batch update changed it. An audit trail that can hide a changed record
+    is worse than no audit trail, so this fails closed instead.
+    """
+    seen = {}
+    for r in records:
+        key = r[key_field]
+        if key in seen:
+            raise ValueError(
+                f"duplicate business key {key!r} for key_field {key_field!r}: "
+                "an audit snapshot keyed by a non-unique field can't be trusted"
+            )
+        seen[key] = digest_record(r, fields)
+    return seen
 
 
 @dataclass

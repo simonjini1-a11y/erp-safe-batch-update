@@ -5,6 +5,8 @@ Self-test suite for the safe-batch-update demo.
 import sys
 import os
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from audit import digest_record, snapshot, compare_snapshots
@@ -91,6 +93,47 @@ def test_apply_skips_a_row_whose_key_disappeared_from_the_grid():
 
     assert skipped == 1
     assert updated == 1
+
+
+def test_snapshot_refuses_a_duplicate_business_key():
+    # Two rows sharing one business key would silently collapse onto a
+    # single digest, hiding whichever row's before/after state loses the
+    # collision -- the audit trail must fail closed instead of lying.
+    catalog = [
+        {"sku": "A-100", "status": "active", "price_tier": "legacy"},
+        {"sku": "A-100", "status": "discontinued", "price_tier": "legacy"},
+    ]
+    with pytest.raises(ValueError):
+        snapshot(catalog, ["status", "price_tier"], key_field="sku")
+
+
+def test_row_map_marks_a_duplicate_key_as_ambiguous():
+    ui = MockGridUI([
+        {"sku": "A-100", "status": "active", "price_tier": "legacy"},
+        {"sku": "A-100", "status": "active", "price_tier": "legacy"},
+    ])
+    row_map = ui.row_map("sku")
+    assert row_map["A-100"] is None
+
+
+def test_apply_targets_skips_both_rows_of_a_duplicate_key_instead_of_double_writing():
+    # Before the fix, both target entries for the duplicated key resolved to
+    # the same (last) row index: the write landed on one physical row twice,
+    # the other row was never touched, and `updated` was still incremented
+    # for both -- reporting full success for a write that silently missed
+    # a record.
+    ui = MockGridUI([
+        {"sku": "A-100", "status": "active", "price_tier": "legacy"},
+        {"sku": "A-100", "status": "active", "price_tier": "legacy"},
+    ])
+    updater = BatchUpdater(ui, key_field="sku", audited_fields=["status", "price_tier"], protected_fields=["status"])
+
+    targets = [dict(r) for r in ui.read_all()]
+    updated, skipped = updater.apply_targets(targets, "current", "price_tier")
+
+    assert updated == 0
+    assert skipped == 2
+    assert all(r["price_tier"] == "legacy" for r in ui.read_all())
 
 
 if __name__ == "__main__":
