@@ -27,6 +27,7 @@ A `BatchUpdater` finds records matching a condition, then updates one field on e
 - Dry-run mode that reports the candidates without writing anything (`batch_updater.py`)
 - Row identity re-validated every batch by business key, so a resorted grid never causes a write to the wrong row
 - Protected-field check: a row that changed underneath the run is skipped and counted, never overwritten
+- Duplicate business keys fail closed: `audit.snapshot()` refuses to build a before/after trail when two records share a key (it can't be trusted), and `MockGridUI.row_map()` marks a duplicated key as ambiguous so the matching rows are skipped rather than one of them being silently written twice while the report claims full success
 - Tests cover the race condition directly, not only the happy path (`tests/test_batch_updater.py`)
 
 ## Tech stack

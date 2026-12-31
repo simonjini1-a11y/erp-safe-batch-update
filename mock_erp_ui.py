@@ -20,8 +20,24 @@ class MockGridUI:
         return list(self._rows)
 
     def row_map(self, key_field: str) -> dict:
-        """Business key -> current row index. Must be rebuilt if the grid changes."""
-        return {r[key_field]: i for i, r in enumerate(self._rows)}
+        """Business key -> current row index. Must be rebuilt if the grid changes.
+
+        A key that appears on more than one row is ambiguous: there is no safe
+        way to tell which physical row a caller meant, so such a key maps to
+        None instead of silently resolving to whichever row was seen last.
+        Callers (BatchUpdater.apply_targets) already treat a None/missing
+        lookup as "row not found" and skip the write rather than guess.
+        """
+        counts: dict = {}
+        mapping: dict = {}
+        for i, r in enumerate(self._rows):
+            key = r[key_field]
+            if counts.get(key, 0) >= 1:
+                mapping[key] = None
+            else:
+                mapping[key] = i
+            counts[key] = counts.get(key, 0) + 1
+        return mapping
 
     def write_cell(self, row_index: int, field: str, value) -> None:
         if row_index >= len(self._rows):
